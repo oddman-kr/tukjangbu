@@ -168,9 +168,9 @@ var PROV = { kakao: '카카오', google: '구글', naver: '네이버', email: '�
 function dash(){
   $('#view').innerHTML = '<div class="dh"><h1>대시보드</h1><span class="note" id="asof"></span><button class="btn" id="rf">새로고침</button></div><div class="card note">불러오는 중…</div>';
   $('#rf').onclick = dash;
-  Promise.all([rpc('admin_stats'), rpc('admin_active').catch(function(){ return {}; }), rpc('admin_metrics').catch(function(){ return {}; })]).then(function(r){
-    var s = r[0] || {}, a = r[1] || {}, m = r[2] || {};
-    $('#view').innerHTML = dashHTML(s, a, m);
+  Promise.all([rpc('admin_stats'), rpc('admin_active').catch(function(){ return {}; }), rpc('admin_metrics').catch(function(){ return {}; }), rpc('admin_opens').catch(function(){ return {}; })]).then(function(r){
+    var s = r[0] || {}, a = r[1] || {}, m = r[2] || {}, o = r[3] || {};
+    $('#view').innerHTML = dashHTML(s, a, m, o);
     $('#rf').onclick = dash;
     $('#asof').textContent = new Date().toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 기준';
   }).catch(fail);
@@ -215,7 +215,8 @@ function hbars(obj, names){
 function pct(a, b){ return b ? Math.round(a / b * 100) + '%' : '-'; }
 function heat(a, b, ripe){ if (!ripe) return '<span class="note">아직</span>'; var p = b ? a / b : 0; return '<span class="heat" style="background:rgba(51,102,230,' + (0.08 + p * 0.8).toFixed(2) + ');color:' + (p > 0.45 ? '#fff' : 'inherit') + '">' + pct(a, b) + '</span>'; }
 function mb(n){ return n > 1e9 ? (n / 1e9).toFixed(2) + 'GB' : (n / 1e6).toFixed(1) + 'MB'; }
-function dashHTML(s, a, m){
+function dashHTML(s, a, m, o){
+  o = o || {};
   var SRC = { manual: '직접 입력', voice: '말로', receipt: '영수증', recurring: '정기 지출', import: '옮겨 오기', wish: '위시', allowance: '용돈' };
   var c = m.conversion || {}, rt = a.retention || {}, st = m.storage || {}, co = m.cohorts || [];
   var sig = s.signups_by_day || [], act = a.series || [], hh = m.dau || [];
@@ -234,6 +235,16 @@ function dashHTML(s, a, m){
       hk('신규 가입 (7일)', won(su7), '명', '오늘 +' + won(s.users_today) + ' · 전체 ' + won(s.users) + '명', delta(su7, su7p), spark(sig)) +
       hk('유료 구독', won(payers), '가족', '월간 ' + s.paid_month + ' · 연간 ' + s.paid_year + ' · 체험 중 ' + won(s.trial), '', '') +
       hk('예상 월 매출 (MRR)', won(gross), '원', '수수료·부가세 뺀 순매출 약 ' + won(net) + '원', '', '') +
+    '</div>' +
+    // 1-2. 앱을 연 기기 (로그인 전 포함)
+    '<div class="sec">앱을 연 기기 (로그인 전·둘러보기 포함)</div><div class="two">' +
+      '<div class="card"><div class="chh"><h2>일별 앱을 연 기기</h2><span class="tot">오늘 <b>' + won(o.dau) + '</b>대 · 그중 로그인 ' + won(((o.series || []).slice(-1)[0] || {}).l || 0) + '대</span></div>' + vbars(o.series, '대') + '</div>' +
+      '<div class="card"><h2>최근 7일 기기</h2><div class="mini">' +
+        mk('앱을 연 기기', won(o.wau), '30일 ' + won(o.mau) + '대') +
+        mk('로그인 안 한 기기', won(o.nologin_7d), o.wau ? '7일 기기의 ' + pct(o.nologin_7d, o.wau) : '', o.wau ? o.nologin_7d / o.wau * 100 : 0) +
+        mk('둘러보기 써 본 기기', won(o.demo_7d), '') +
+        mk('안드로이드 앱', won(o.android_7d), '나머지는 웹(아이폰 등)') +
+      '</div><div class="note" style="margin-top:8px">이름·계정 없이 앱이 만든 무작위 기기 번호로 하루 한 번만 세요. ' + (o.since ? d8(o.since) + '부터 집계' : '오늘부터 집계를 시작해요') + '.</div></div>' +
     '</div>' +
     // 2. 참여·잔존
     '<div class="sec">참여와 잔존</div><div class="mini">' +

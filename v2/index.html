@@ -504,6 +504,7 @@ var Receipt = (function () {
 
   function call(action, p) {
     p = p || {};
+    if (isDemo() && !getSess()) return demoCall(action, p);
     switch (action) {
       case 'load': return load(p);
       case 'add': return add(p.items || []);
@@ -540,6 +541,60 @@ var Receipt = (function () {
       default: return Promise.resolve({ ok: true });
     }
   }
+
+
+  /* ---------- 로그인 없이 둘러보기: 예시 가족 데이터로, 이 기기에만 저장해요 ---------- */
+  var DEMO_K = 'tuk_demo_v1';
+  function isDemo() { try { return localStorage.getItem('tuk_demo') === '1'; } catch (e) { return false; } }
+  function demoSeed() {
+    var d = function (n) { var x = new Date(); x.setDate(x.getDate() - n); return ymd(x); };
+    var at = function (n) { return new Date(Date.now() - n * 864e5).toISOString(); };
+    var T = function (id, n, type, cat, amt, desc, who, scope, method) { return { id: 'demo_' + id, date: d(n), type: type, category: cat, amount: amt, desc: desc, method: method || '신용카드', who: who, created: at(n), scope: scope || '공용' }; };
+    return { me: '엄마', role: 'owner', isOwner: true, household: '우리집 (둘러보기)',
+      cfg: { members: ['엄마', '아빠', '지우'], kids: ['지우'], pending: [], methods: ['현금', '신용카드', '체크카드', '계좌이체'], cards: [], avatars: {}, allowance: { '지우': { a: 30000, p: '월' } }, monthStart: 1, allowAlert: 30, hide: [] },
+      cats: [['지출', '장보기', 500000], ['지출', '외식·배달', 300000], ['지출', '카페·간식', 80000], ['지출', '주거·관리비', 0], ['지출', '교통·차량', 200000], ['지출', '생활용품', 100000], ['지출', '의료·건강', 0], ['지출', '문화·여가', 100000], ['지출', '육아·교육', 300000], ['지출', '기타지출', 0], ['수입', '급여', 0], ['수입', '부수입', 0], ['저축', '적금·예금', 0]].map(function (c, i) { return { type: c[0], name: c[1], budget: c[2], order: i + 1 }; }),
+      rec: [], tx: [T(1, 0, '지출', '외식·배달', 80000, '가족 저녁 식사', '아빠'), T(2, 0, '지출', '교통·차량', 12500, '택시', '엄마', '개인', '현금'), T(3, 0, '지출', '카페·간식', 4000, '떡볶이', '지우', '개인', '현금'),
+        T(4, 1, '지출', '생활용품', 32800, '다이소 생활용품', '엄마'), T(5, 1, '지출', '외식·배달', 8000, '김밥', '아빠', '개인', '현금'), T(6, 2, '지출', '육아·교육', 150000, '피아노 학원', '엄마'),
+        T(7, 3, '지출', '장보기', 64200, '마트 장보기', '엄마'), T(8, 4, '지출', '문화·여가', 28000, '영화 관람', '아빠'), T(9, 5, '수입', '급여', 3200000, '월급', '엄마', '공용', '계좌이체'),
+        T(10, 6, '지출', '의료·건강', 15000, '소아과', '엄마'), T(11, 7, '지출', '외식·배달', 43000, '치킨 배달', '아빠'), T(12, 8, '지출', '주거·관리비', 120000, '관리비', '엄마', '공용', '계좌이체'), T(13, 3, '지출', '카페·간식', 2000, '문구점', '지우', '개인', '현금')],
+      wishes: [{ id: 'demo_w1', name: '자전거', price: 200000, status: '요청', by: '지우', reason: '친구들이랑 공원 가고 싶어요', created: d(1) }, { id: 'demo_w2', name: '캠핑 의자', price: 89000, status: '원함', by: '아빠', created: d(5) }],
+      plan: { plus: true, trial: true, paid: false, ocrFree: 0, memberFree: 2, ocrUsed: 0, trialEnds: d(-30), demo: true }, ops: { notices: [], myFeedback: [] },
+      talk: { comments: { demo_1: [{ id: 'demo_c1', who: '엄마', body: '오늘 외식 맛있었어요 👍', at: at(0), mine: true }, { id: 'demo_c2', who: '아빠', body: '다음엔 지우가 고르기!', at: at(0) }] }, notes: [{ id: 'demo_n1', who: '엄마', body: '토요일 장보기: 우유, 계란, 과일', pinned: true, at: at(0) }] } };
+  }
+  function demoGet() { var o = null; try { o = JSON.parse(localStorage.getItem(DEMO_K) || 'null'); } catch (e) {} if (!o || !o.tx) { o = demoSeed(); demoPut(o); } return o; }
+  function demoPut(o) { try { localStorage.setItem(DEMO_K, JSON.stringify(o)); } catch (e) {} }
+  function needLogin() { return Promise.resolve({ ok: false, message: '둘러보기에서는 쓸 수 없어요. 로그인하면 쓸 수 있어요.' }); }
+  function demoCall(action, p) {
+    p = p || {}; var D = demoGet(), ok = function () { demoPut(D); return Promise.resolve({ ok: true }); };
+    switch (action) {
+      case 'load': return Promise.resolve(JSON.parse(JSON.stringify(D)));
+      case 'add': (p.items || []).forEach(function (t) { D.tx = D.tx.filter(function (x) { return x.id !== t.id; }); D.tx.push(t); }); return ok();
+      case 'update': D.tx = D.tx.map(function (t) { return t.id === (p.tx || {}).id ? p.tx : t; }); return ok();
+      case 'delete': D.tx = D.tx.filter(function (t) { return t.id !== p.id; }); return ok();
+      case 'saveCats': D.cats = p.cats || D.cats; return ok();
+      case 'saveRec': D.rec = p.list || []; return ok();
+      case 'saveWish': var w = p.wish || {}; if (!w.id) w.id = 'demo_w' + Date.now(); D.wishes = D.wishes.filter(function (x) { return x.id !== w.id; }); D.wishes.unshift(w); return ok();
+      case 'deleteWish': D.wishes = D.wishes.filter(function (x) { return x.id !== p.id; }); return ok();
+      case 'saveCfg': Object.keys(p).forEach(function (k) { if (k in D.cfg) D.cfg[k] = p[k]; }); return ok();
+      case 'addComment': var k = String(p.txId); D.talk.comments[k] = (D.talk.comments[k] || []).concat([{ id: 'demo_c' + Date.now(), who: D.me, body: String(p.body || p.text || '').slice(0, 500), at: new Date().toISOString(), mine: true }]); return ok();
+      case 'delComment': Object.keys(D.talk.comments).forEach(function (k2) { D.talk.comments[k2] = D.talk.comments[k2].filter(function (c) { return c.id !== p.id; }); }); return ok();
+      case 'saveNote': var n = p.note || {}; if (!n.id) { n.id = 'demo_n' + Date.now(); n.who = D.me; n.at = new Date().toISOString(); } D.talk.notes = D.talk.notes.filter(function (x) { return x.id !== n.id; }); D.talk.notes.unshift(n); return ok();
+      case 'delNote': D.talk.notes = D.talk.notes.filter(function (x) { return x.id !== p.id; }); return ok();
+      case 'receipt': case 'invite': case 'deleteAccount': case 'verifyPurchase': case 'feedback': case 'importPeek': case 'importRun': case 'createLedger': case 'saveAvatar': case 'renameMember': return needLogin();
+      default: return Promise.resolve({ ok: true });
+    }
+  }
+  function startDemo(onReady) { try { localStorage.setItem('tuk_demo', '1'); } catch (e) {} touchOpen(true); onReady(); }
+  function endDemo() { try { localStorage.removeItem('tuk_demo'); localStorage.removeItem(DEMO_K); } catch (e) {} }
+
+  /* ---------- 앱을 연 기기 세기 (로그인 전 포함): 이름·계정 없이 무작위 기기 번호로 하루 한 번 ---------- */
+  function devId() { var v = ''; try { v = localStorage.getItem('tuk_dev') || ''; } catch (e) {} if (!/^[a-f0-9]{32}$/.test(v)) { var a = new Uint8Array(16); crypto.getRandomValues(a); v = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); try { localStorage.setItem('tuk_dev', v); } catch (e) {} } return v; }
+  function touchOpen(force) {
+    var st = (getSess() ? 'L' : '') + (isDemo() ? 'D' : ''), k = 'tuk_open_' + ymd(new Date());
+    try { if (!force && localStorage.getItem(k) === st) return; localStorage.setItem(k, st); } catch (e) {}
+    fetch(URL + '/rest/v1/rpc/touch_open', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_device: devId(), p_platform: window.NativeApp ? 'android' : 'web', p_logged: !!getSess(), p_demo: isDemo() }) }).catch(function () {});
+  }
+  setTimeout(function () { touchOpen(false); }, 1500);
 
   /* ---------- 로그인 화면 ---------- */
   function providers() { return fetch(URL + '/auth/v1/settings', { headers: { apikey: KEY } }).then(function (r) { return r.json(); }).then(function (o) { return (o && o.external) || {}; }).catch(function () { return {}; }); }
@@ -584,7 +639,8 @@ var Receipt = (function () {
   function gate(onReady) {
     var g = el('gate'); el('app').classList.add('hidden'); g.classList.remove('hidden');
     gateReady = onReady;
-    if (getSess()) return afterLogin(g, onReady);
+    if (getSess()) { endDemo(); return afterLogin(g, onReady); }
+    if (isDemo()) return onReady();
     if (native()) { pollHandoff(); startPoll(); }
     var logo = ((document.querySelector('.top h1 .logo') || {}).outerHTML || '').replace(/tkbg1/g, 'tkbgG');
     g.classList.add('hello');
@@ -596,9 +652,10 @@ var Receipt = (function () {
       '<button class="lbtn naver" data-p="naver"><b>N</b>네이버로 시작하기</button>' +
       '<button class="lbtn google" data-p="google"><b>G</b>Google로 시작하기</button>' +
       '<button class="lbtn email" id="lEmail">이메일로 시작하기</button></div>' +
+      '<button class="demolink" id="lDemo">로그인 없이 둘러보기 →</button>' +
       '<div class="sub"><button id="lCode">초대 코드로 들어가기</button><i></i><button id="lOld">예전 방식으로 쓰기</button></div>' +
       '<div class="legal">시작하면 <a href="../terms.html" target="_blank">이용약관</a>과 <a href="../privacy.html" target="_blank">개인정보 처리방침</a>에 동의하게 돼요.</div>' +
-      '<div class="ver">화면 버전 2026.11.21c</div></div>';
+      '<div class="ver">화면 버전 2026.11.22a</div></div>';
     providers().then(function (ext) {
       g.querySelectorAll('[data-p]').forEach(function (b) {
         var p = b.dataset.p;
@@ -610,6 +667,7 @@ var Receipt = (function () {
       });
     });
     el('lEmail').onclick = function () { emailStep(g, onReady); };
+    el('lDemo').onclick = function () { startDemo(onReady); };
     el('lCode').onclick = function () { kidStep(g, onReady); };
     el('lOld').onclick = function () { if (window.NativeApp && NativeApp.setStart) NativeApp.setStart('https://oddman-kr.github.io/tukjangbu/'); location.href = '../?app=1'; };
   }
@@ -705,13 +763,13 @@ var Receipt = (function () {
       el('oOut').onclick = function () { logout(); gate(onReady); };
     }).catch(function (e) { if (e.code === 'AUTH' || e.status === 401) { setSess(null); gate(onReady); } else g.innerHTML = '<div class="empty">연결하지 못했어요: ' + e.message + '<div style="margin-top:12px"><button class="btn pri" onclick="location.reload()">다시 시도</button></div></div>'; });
   }
-  function logout() { var s = getSess(); setSess(null); try { localStorage.removeItem('tuk_dev_token'); } catch (e) {} if (s) fetch(URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token } }).catch(function () {}); }
+  function logout() { endDemo(); var s = getSess(); setSess(null); try { localStorage.removeItem('tuk_dev_token'); } catch (e) {} if (s) fetch(URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token } }).catch(function () {}); }
 
   function provider() {
     var s = getSess(); if (!s || !s.access_token) return '';
     try { var p = JSON.parse(decodeURIComponent(escape(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); var a = p.app_metadata || {}, u = p.user_metadata || {}; return u.provider === 'naver' ? 'naver' : (a.provider || 'email'); } catch (e) { return ''; }
   }
-  window.BACKEND = { call: call, rpc: rpc, uid: uidOf, gate: gate, logout: logout, ctx: ctx, deviceToken: deviceToken, url: URL, key: KEY, provider: provider, loggedIn: function () { return !!getSess(); } };
+  window.BACKEND = { call: call, rpc: rpc, uid: uidOf, gate: gate, logout: logout, ctx: ctx, deviceToken: deviceToken, url: URL, key: KEY, provider: function () { return !getSess() && isDemo() ? 'demo' : provider(); }, demo: function () { return !getSess() && isDemo(); }, endDemo: endDemo, loggedIn: function () { return !!getSess() || isDemo(); } };
 })();
 </script>
 <style>
@@ -1037,6 +1095,8 @@ html,body{font-family:"Pretendard","Pretendard Variable","Apple SD Gothic Neo","
 .hello .lbtn{height:52px;padding:0 16px;font-size:15.5px;border-radius:14px;display:flex;align-items:center;justify-content:center}
 .hello .lbtn b{left:20px;font-size:17px}
 .hello .lbtn.email{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.hello .demolink{margin-top:12px;border:0;background:var(--pri-soft);color:var(--pri);font-weight:700;font-size:14.5px;padding:10px 18px;border-radius:999px;cursor:pointer}
+#demoBar{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--pri-soft);color:var(--ink);border-radius:14px;padding:10px 12px 10px 14px;margin:0 0 12px;font-size:13.5px}#demoBar b{color:var(--pri)}#demoBar button{flex:none;border:0;background:var(--pri);color:#fff;font-weight:700;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
 .hello .sub{display:flex;justify-content:center;gap:14px;margin-top:14px;font-size:13.5px}
 .hello .sub button{border:0;background:none;color:var(--ink2);font-weight:600;padding:6px 4px;cursor:pointer}
 .hello .sub i{width:1px;background:var(--line);margin:6px 0}
@@ -1465,7 +1525,7 @@ function toast(msg, actLabel, actFn, ms){
   t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove('on'); }, ms || (actFn ? 5000 : 2400));
 }
 function haptic(){ try { if (window.NativeApp && NativeApp.vibrate) NativeApp.vibrate(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
-var WEB_VER = '2026.11.21c';
+var WEB_VER = '2026.11.22a';
 (function(){ try { var v = window.NativeApp ? Number(NativeApp.version()) : 0; var a = (navigator.userAgent.match(/Android (\d+)/) || [])[1]; if (v && v <= 6 && Number(a) >= 15) document.documentElement.classList.add('old-native'); } catch (e) {} })();
 var errShown = 0;
 function logErr(kind, msg, where){
@@ -1773,7 +1833,14 @@ function pushWidget(){
     NativeApp.setWidget(key);
   } catch (e) {}
 }
+function demoBar(){
+  var on = window.BACKEND && BACKEND.demo && BACKEND.demo(), v = $('#view'), bar = $('#demoBar');
+  if (!on) { if (bar) bar.remove(); return; }
+  if (!bar && v) { bar = document.createElement('div'); bar.id = 'demoBar'; bar.innerHTML = '<span><b>둘러보기 중</b> · 예시 가족 가계부예요. 기록은 이 폰에만 저장돼요.</span><button id="demoLogin">로그인하고 시작</button>'; v.parentNode.insertBefore(bar, v); }
+  var b = $('#demoLogin'); if (b) b.onclick = function(){ BACKEND.endDemo(); LS.del('pin'); LS.del('cache'); LS.del('me'); S.pin = ''; S.data = null; S.me = ''; showGate(); };
+}
 function render(){
+  demoBar();
   if (!S.data) return;
   if (opsGate()) return;
   pushWidget();
@@ -3535,7 +3602,7 @@ function openJoin(){
 }
 function sayEx(){ return isKid() ? '예) 떡볶이 4천원, 문구점 2천원' : '예) 개인 용돈 술자리 3만원, 가족 저녁 식사 8만원'; }
 function allowPct(){ var v = S.data && S.data.cfg && +S.data.cfg.allowAlert; return v >= 10 && v <= 90 ? v : 50; }
-function acctLabel(){ var p = window.BACKEND && window.BACKEND.provider ? window.BACKEND.provider() : ''; return ({ kakao: '카카오로 로그인', naver: '네이버로 로그인', google: 'Google로 로그인', email: '이메일로 로그인' })[p] || '로그인됨'; }
+function acctLabel(){ var p = window.BACKEND && window.BACKEND.provider ? window.BACKEND.provider() : ''; return ({ demo: '둘러보기 중 (로그인 안 함)', kakao: '카카오로 로그인', naver: '네이버로 로그인', google: 'Google로 로그인', email: '이메일로 로그인' })[p] || '로그인됨'; }
 function allowBanner(){
   if (isKid() || !aOn('allow')) return '';
   // 자녀 용돈이 부모가 정한 비율(기본 50%) 이하로 남으면 알려요
