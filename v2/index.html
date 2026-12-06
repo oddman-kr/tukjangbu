@@ -207,12 +207,13 @@ var Receipt = (function () {
   function runRecurring(rec) {
     if (ctx.role === 'child' || !window.Recur) return Promise.resolve();
     var today = ymd(new Date()), from = ymd(new Date(Date.now() - 35 * 864e5)), rows = [];
-    rec.filter(function (r) { return r.active; }).forEach(function (r) {
+    rec.filter(function (r) { return r.active && Number(r.amount) > 0; }).forEach(function (r) {
       var o = { cycle: r.cycle, every: r.every, start: r.starts_on, day: r.day };
       var f = from, created = String(r.created_at || '').slice(0, 10); if (created > f) f = created;
       Recur.between(o, f, today).forEach(function (d) {
         rows.push({ household_id: ctx.hh, client_id: 'rec-' + (r.client_id || r.id) + '-' + d.replace(/-/g, ''), member_id: r.member_id || ctx.meId, date: d, type: r.type, category: r.category,
-          amount: r.amount, amount_base: r.amount, scope: r.scope || '공용', description: r.description, method: r.method, memo: '정기 지출', source: 'recurring' });
+          amount: r.amount, amount_base: r.amount, scope: r.scope || '공용', description: r.description, method: r.method, memo: '정기 지출', source: 'recurring',
+          web: r.web && r.web.item ? { src: String(r.web.item.id), io: r.type === '수입' ? 'in' : 'out', cat: r.web.item.cat || r.category, sub: r.web.item.sub || '', acct: r.web.item.acct || '', tags: [] } : null });
       });
     });
     if (!rows.length) return Promise.resolve();
@@ -310,7 +311,7 @@ var Receipt = (function () {
       },
       cats: cats.map(function (c, i) { return { type: c.type, name: c.name, budget: Number(c.budget) || 0, keywords: c.keywords, order: c.sort || i + 1, fixed: c.fixed }; }),
       rec: rec.map(function (r) { return { id: r.client_id || r.id, type: r.type, category: r.category, desc: r.description, amount: Number(r.amount), day: r.day || 1, method: r.method, active: r.active,
-        cycle: r.cycle, every: r.every, start: r.starts_on, remind: r.remind_days, created: String(r.created_at || '').slice(0, 10) }; }),
+        cycle: r.cycle, every: r.every, start: r.starts_on, remind: r.remind_days, created: String(r.created_at || '').slice(0, 10), web: r.web || null, member: r.member_id || null }; }),
       tx: txs,
       wishes: wishes.map(function (w) { return { id: w.client_id || w.id, name: w.name, price: Number(w.price) || 0, link: w.link || '', kind: w.kind || '', need: !!w.need, memo: w.memo || '', cond: w.cond || '없음',
         target: Number(w.target) || 0, status: w.status, by: memName(w.requested_by), msg: w.request_msg || '', reply: w.reply || '', handledBy: memName(w.handled_by),
@@ -448,7 +449,7 @@ var Receipt = (function () {
       return ins('recurring', list.map(function (r) {
         var n = window.Recur ? Recur.norm(r) : { cycle: r.cycle, every: r.every, start: r.start };
         return { household_id: ctx.hh, client_id: String(r.id).slice(0, 60), type: r.type, category: r.category || '', description: r.desc || '', amount: Math.round(r.amount), day: Number(n.start.slice(8)),
-          method: r.method || '', active: r.active !== false, cycle: n.cycle, every: n.every, starts_on: n.start, remind_days: r.remind || 0 };
+          method: r.method || '', active: r.active !== false, cycle: n.cycle, every: n.every, starts_on: n.start, remind_days: r.remind || 0, web: r.web || null, member_id: r.member || null, scope: '공용' };
       }));
     }).then(function () { return { ok: true }; });
   }
@@ -655,7 +656,7 @@ var Receipt = (function () {
       '<button class="demolink" id="lDemo">로그인 없이 둘러보기 →</button>' +
       '<div class="sub"><button id="lCode">초대 코드로 들어가기</button><i></i><button id="lOld">예전 방식으로 쓰기</button></div>' +
       '<div class="legal">시작하면 <a href="../terms.html" target="_blank">이용약관</a>과 <a href="../privacy.html" target="_blank">개인정보 처리방침</a>에 동의하게 돼요.</div>' +
-      '<div class="ver">화면 버전 2026.12.06a</div></div>';
+      '<div class="ver">화면 버전 2026.12.06b</div></div>';
     providers().then(function (ext) {
       g.querySelectorAll('[data-p]').forEach(function (b) {
         var p = b.dataset.p;
@@ -1526,7 +1527,7 @@ function toast(msg, actLabel, actFn, ms){
   t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove('on'); }, ms || (actFn ? 5000 : 2400));
 }
 function haptic(){ try { if (window.NativeApp && NativeApp.vibrate) NativeApp.vibrate(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
-var WEB_VER = '2026.12.06a';
+var WEB_VER = '2026.12.06b';
 (function(){ try { var v = window.NativeApp ? Number(NativeApp.version()) : 0; var a = (navigator.userAgent.match(/Android (\d+)/) || [])[1]; if (v && v <= 6 && Number(a) >= 15) document.documentElement.classList.add('old-native'); } catch (e) {} })();
 var errShown = 0;
 function logErr(kind, msg, where){
@@ -1588,7 +1589,7 @@ function load(silent){
       if (op.op === 'delete') d.tx = d.tx.filter(function(t){ return t.id !== op.id; });
       if (op.op === 'update') d.tx = d.tx.map(function(t){ return t.id === op.tx.id ? op.tx : t; });
     });
-    S.data = d; LS.set('cache', d);
+    S.data = d; LS.set('cache', d); setTimeout(function(){ window.__payCheck && window.__payCheck(); }, 800);
     if (window.BACKEND && d.me) { S.me = d.me; LS.set('me', d.me); }
     try { var mm0 = monthMoney(), ann = LS.get('wishAnnounced', {}), k0 = curM(); var nm = wishes().filter(function(w){ return wishMet(w, mm0) && !ann[w.id + '_' + k0]; }); if (nm.length) { nm.forEach(function(w){ ann[w.id + '_' + k0] = 1; }); LS.set('wishAnnounced', ann); setTimeout(function(){ haptic(); toast('🎉 “' + nm[0].name + '” 사도 돼요! 위시 탭에서 확인해 보세요', null, null, 4500); }, 600); } } catch (e) {}
     refreshSyncLabel();
@@ -1858,6 +1859,64 @@ function bindManage(){
     $('#mgSub').textContent = '자산 ' + man(assets) + ' · 순자산 ' + man(assets - debt);
   }).catch(function(){ var el = $('#mgDebt'); if (el) el.textContent = '대출·자산 관리'; });
 }
+
+/* ---------- 카드 결제 알림 → 지출 자동 기록 (안드로이드 앱) ---------- */
+function payReady(){ try { return !!(window.NativeApp && NativeApp.payOn && NativeApp.payOn() && NativeApp.payAccess()); } catch (e) { return false; } }
+function payStateText(){ try { if (!NativeApp.payOn()) return '꺼짐 · 켜면 결제할 때마다 알아서 기록돼요'; return NativeApp.payAccess() ? '켜짐 · 결제 알림이 오면 기록할게요' : '알림 접근 허용이 필요해요 (눌러서 허용)'; } catch (e) { return ''; } }
+function openPayConsent(){
+  var sh = $('#sheet');
+  sh.innerHTML = '<h3 style="margin:0">카드 결제 자동 기록을 켤까요?</h3><div class="sm" style="margin-top:10px;line-height:1.7">' +
+    '· 카드사·은행·간편결제 앱과 문자 앱의 <b>결제 알림</b>만 읽어요.<br>· 금액·가맹점·카드 이름만 뽑아서 툭장부 지출로 기록하고, <b>알림 원문은 이 폰에만</b> 잠깐 있다가 지워져요.<br>· 다른 알림(메시지·광고 등)은 저장하지 않아요.<br>· 언제든 여기서 끌 수 있어요.</div>' +
+    '<div class="tip" style="margin-top:10px">다음 화면에서 <b>툭장부 카드 결제 기록</b>을 찾아 켜 주세요. 켜고 돌아오면 바로 시작돼요.</div>' +
+    '<button class="btn pri block" id="payGo" style="margin-top:12px">동의하고 알림 접근 허용하러 가기</button><button class="linkbtn" id="payNo" style="display:block;margin:10px auto 0">다음에</button>';
+  $('#sheetBg').classList.add('on');
+  $('#payNo').onclick = closeSheet;
+  $('#payGo').onclick = function(){ NativeApp.setPayOn(true); closeSheet(); NativeApp.openPayAccess(); };
+}
+var PAY_CARDS = [['KB국민', 'KB국민카드'], ['국민카드', 'KB국민카드'], ['신한', '신한카드'], ['현대', '현대카드'], ['삼성', '삼성카드'], ['롯데', '롯데카드'], ['하나', '하나카드'], ['우리', '우리카드'], ['NH', 'NH농협카드'], ['농협', 'NH농협카드'], ['BC', 'BC카드'], ['비씨', 'BC카드'], ['IBK', 'IBK기업은행'], ['카카오뱅크', '카카오뱅크'], ['카카오페이', '카카오페이'], ['토스', '토스'], ['네이버페이', '네이버페이'], ['삼성페이', '삼성페이'], ['씨티', '씨티카드']];
+function parsePay(n){
+  var all = String(n.title || '') + '\n' + String(n.text || '');
+  if (/취소|거절|인증번호|미승인|한도초과/.test(all)) return null;
+  var lines = all.split(/\n|(?=누적)|(?=잔액)/), amount = 0;
+  for (var i = 0; i < lines.length && !amount; i++) {
+    if (/누적|잔액|한도|포인트|적립|캐시백/.test(lines[i])) continue;
+    var m = /([0-9][0-9,]{2,})\s*원/.exec(lines[i]); if (m) amount = Number(m[1].replace(/,/g, ''));
+  }
+  if (!(amount > 0) || amount > 50000000) return null;
+  var card = ''; PAY_CARDS.some(function(c){ if (all.indexOf(c[0]) >= 0) { card = c[1]; return true; } return false; });
+  var body = all.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/누적|잔액/)[0]
+    .replace(/[0-9][0-9,]*\s*원/g, ' ').replace(/\d{1,2}\/\d{1,2}|\d{1,2}:\d{2}|\d{2,4}[.\-]\d{1,2}[.\-]\d{1,2}/g, ' ')
+    .replace(/\S*\*\S*|[가-힣]{1,4}님/g, ' ')
+    .replace(/(KB국민|국민|신한|현대|삼성|롯데|하나|우리|NH농협|농협|BC|비씨|IBK|씨티|카카오뱅크|카카오페이|토스뱅크|토스|네이버페이|삼성페이|KB|NH)\s*(체크|신용)?\s*(카드)?|\d{4}\*{0,4}/g, ' ')
+    .replace(/승인|결제|사용|완료|일시불|할부|\d+개월|체크|신용|카드|해외|국내|출금|이용|안내|알림|금액|가맹점|내역/g, ' ').replace(/\s+/g, ' ').trim();
+  var words = body.split(' ').filter(function(w){ return w.length > 1 || /[가-힣]/.test(w); });
+  var merchant = words.slice(0, 3).join(' ').slice(0, 30) || '카드 결제';
+  return { amount: amount, merchant: merchant, card: card, at: n.at || Date.now() };
+}
+var PAY_KW = [[/치킨|피자|버거|맥도날드|롯데리아|배달|요기요|쿠팡이츠|배민|식당|김밥|국밥|분식|떡볶이|초밥|고기/, /외식|식비|식사/], [/스타벅스|커피|카페|메가|이디야|투썸|빽다방|컴포즈|베이커리|파리바게뜨|뚜레쥬르/, /카페|간식|외식|식비/],
+  [/GS25|CU|세븐일레븐|이마트24|편의점|미니스톱/, /간식|편의|생활|장보기/], [/이마트|홈플러스|롯데마트|코스트코|마트|쿠팡|컬리|농협하나로/, /장보기|생활|식비/], [/주유|에너지|칼텍스|S-OIL|오일|택시|카카오T|지하철|버스|코레일|티머니/, /교통|차량/],
+  [/병원|의원|약국|치과|한의원/, /의료|건강/], [/넷플릭스|유튜브|애플|구글|멜론|스포티파이|디즈니/, /구독/]];
+function payCat(name){ var cs = cats().filter(function(c){ return c.type === '지출'; }); for (var i = 0; i < PAY_KW.length; i++) { if (!PAY_KW[i][0].test(name)) continue; var c = cs.filter(function(x){ return PAY_KW[i][1].test(x.name); })[0]; if (c) return c.name; } return ''; }
+window.__payCheck = function(){
+  try {
+    if (!S.data || !window.NativeApp || !NativeApp.payPending || !NativeApp.payOn() || !window.BACKEND || (BACKEND.demo && BACKEND.demo())) return;
+    var q = JSON.parse(NativeApp.payPending() || '[]'); if (!q.length) return;
+    var items = [], ids = [];
+    q.forEach(function(n){
+      ids.push(n.id);
+      var p = parsePay(n); if (!p) return;
+      var g = (Parser.parse(p.merchant + ' ' + p.amount + '원', { today: new Date(p.at), cats: cats(), methods: methods(), history: history(), defaultMethod: '', defaultScope: isKid() ? '개인' : '공용' }) || [])[0] || {};
+      var ms = methods(), m = ms.filter(function(x){ return p.card && (x.indexOf(p.card.replace('카드', '')) >= 0 || p.card.indexOf(x) >= 0); })[0];
+      var kc = payCat(p.merchant); if (kc) g.category = kc;
+      items.push({ id: 'pay-' + n.id, date: ymd(new Date(p.at)), type: '지출', category: g.category || (cats().filter(function(c){ return c.type === '지출'; })[0] || {}).name || '기타', amount: p.amount,
+        desc: p.merchant, method: m || p.card || g.method || '', who: S.me, scope: isKid() ? '개인' : '공용', memo: '카드 알림' });
+    });
+    NativeApp.payAck(ids.join(','));
+    if (!items.length) return;
+    var saved = saveItems(items);
+    if (saved) { announceSaved(saved); setTimeout(function(){ toast('💳 카드 결제 ' + items.length + '건을 기록했어요 · 내역에서 고칠 수 있어요'); }, 1600); }
+  } catch (e) {}
+};
 function demoBar(){
   var on = window.BACKEND && BACKEND.demo && BACKEND.demo(), v = $('#view'), bar = $('#demoBar');
   if (!on) { if (bar) bar.remove(); return; }
@@ -2998,6 +3057,9 @@ function settingsHTML(){
     '<div class="card" data-sec="app"' + (isKid() ? ' data-kidhide="1"' : '') + '><h3>엑셀로 내보내기' + (window.BACKEND ? ' ' + plusBadge() : '') + '</h3><div class="faint xs" style="margin:-2px 0 10px">기록은 입력하는 즉시 ' + (window.BACKEND ? '툭장부 서버' : '가족 구글 시트') + '에 자동 저장돼요. 여기서는 따로 보관하거나 컴퓨터에서 정리하고 싶을 때 엑셀 파일로 받아요.</div>' +
       '<div class="row" style="gap:8px"><button class="btn ghost grow" id="exMonth">이번 달만</button><button class="btn ghost grow" id="exAll">전체 기간</button></div>' +
       '<div class="faint xs" style="margin-top:8px">엑셀에서 열리는 CSV 파일로 만들어 카카오톡·메일 등으로 보낼 수 있어요.</div></div>' +
+    (window.NativeApp && NativeApp.payPending && window.BACKEND && !(BACKEND.demo && BACKEND.demo()) ? '<div class="card" data-sec="app"><h3>💳 카드 결제 자동 기록</h3>' +
+      '<label class="toggle"><span>카드 결제 알림으로 기록<br><span class="faint xs" id="payState">' + payStateText() + '</span></span><input type="checkbox" id="tPay"' + (payReady() ? ' checked' : '') + '></label>' +
+      '<div class="faint xs" style="line-height:1.6">카드사·은행·간편결제 앱이나 문자로 오는 <b>결제 알림</b>에서 금액·가맹점·카드만 읽어 지출로 기록해요. 다른 알림은 저장하지 않고, 알림 원문은 서버로 보내지 않아요. 기록된 지출은 내역에서 고치거나 지울 수 있어요.</div></div>' : '') +
     '<div class="card" data-sec="app"><h3>보안 · 기타</h3>' +
       (window.NativeApp && NativeApp.canLock ? '<label class="toggle"><span>앱 잠금<br><span class="faint xs">열 때 지문·얼굴·화면 잠금으로 확인해요</span></span><input type="checkbox" id="tLock"' + (LS.get('appLock', false) ? ' checked' : '') + '></label>' : '') +
       '<div class="fld"' + (isKid() || window.BACKEND ? ' hidden' : '') + '><label>가족 비밀번호 바꾸기</label><div class="row"><input class="inp grow" id="sPin" type="password" inputmode="numeric" maxlength="8" placeholder="새 비밀번호"><button class="btn" id="sPinSave">변경</button></div></div>' +
@@ -3203,6 +3265,10 @@ function bindSettings(){
   };
   document.querySelectorAll('[data-alert]').forEach(function(b){ b.onchange = function(){ setAlert(b.dataset.alert, b.checked); toast(b.checked ? '알림을 켰어요' : '이 알림은 더 보내지 않을게요'); }; });
   var tn = $('#tNotify'); if (tn) tn.onchange = function(){ setNotifyOn(tn.checked); toast(tn.checked ? '앱이 꺼져 있어도 알려 드릴게요' : '휴대폰 알림을 껐어요'); };
+  var tp = $('#tPay'); if (tp) tp.onchange = function(){
+    if (!tp.checked) { NativeApp.setPayOn(false); $('#payState').textContent = payStateText(); return toast('카드 결제 자동 기록을 껐어요'); }
+    tp.checked = false; openPayConsent();
+  };
   var tl = $('#tLock'); if (tl) tl.onchange = function(){
     if (tl.checked && !NativeApp.canLock()) { tl.checked = false; return toast('휴대폰에 화면 잠금(지문·PIN 등)을 먼저 설정해 주세요.'); }
     if (tl.checked && !bioOK()) { tl.checked = false; return toast('앱을 최신 버전으로 업데이트한 뒤에 켤 수 있어요.'); }

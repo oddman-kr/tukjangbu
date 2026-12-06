@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         Uri d = intent.getData();
+        if (d != null && "pay".equals(d.getHost())) { web.evaluateJavascript("window.__payCheck&&__payCheck()", null); return; }
         if (d != null) { web.loadUrl(urlFor(intent)); consumeAuth(); }
     }
 
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("window.__payCheck&&__payCheck()", null);
     }
 
     @Override
@@ -371,6 +373,19 @@ public class MainActivity extends Activity {
     }
 
     class NativeApp {
+        // ---- 카드 결제 알림 자동 기록 ----
+        @JavascriptInterface public String payPending() { return PayListener.take(MainActivity.this); }
+        @JavascriptInterface public void payAck(String idsCsv) { PayListener.ack(MainActivity.this, idsCsv == null ? "" : idsCsv); }
+        @JavascriptInterface public boolean payAccess() {
+            String flat = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            return flat != null && flat.contains(getPackageName() + "/");
+        }
+        @JavascriptInterface public void openPayAccess() {
+            runOnUiThread(() -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception ignored) { } });
+        }
+        @JavascriptInterface public void setPayOn(boolean on) { getSharedPreferences(PayListener.PREF, MODE_PRIVATE).edit().putBoolean(PayListener.KEY_ON, on).apply(); }
+        @JavascriptInterface public boolean payOn() { return getSharedPreferences(PayListener.PREF, MODE_PRIVATE).getBoolean(PayListener.KEY_ON, false); }
+
         @JavascriptInterface public long version() { return versionCode; }
         @JavascriptInterface public void vibrate() {
             runOnUiThread(() -> web.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY));

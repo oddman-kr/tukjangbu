@@ -4,7 +4,7 @@
  */
 (function () {
   var URL = 'https://tognnsgghtmnwfwksegp.supabase.co', KEY = 'sb_publishable_VaTsnqKViXWOaoh3SmTd3g_VceRqIa9', SKEY = 'tuk_sb_session';
-  var ctx = { hh: null, me: null, members: [], ledger: null, version: null, last: {}, sig: '' };
+  var ctx = { hh: null, me: null, members: [], ledger: null, version: null, last: {}, recLast: {}, sig: '' };
   function getSess() { try { return JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { return null; } }
   function setSess(s) { try { if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY); } catch (e) {} }
   function fromToken(o) { if (!o || !o.access_token) return null; return { access_token: o.access_token, refresh_token: o.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (Number(o.expires_in) || 3600), user: o.user || null }; }
@@ -75,15 +75,54 @@
       amount: Math.abs(won), amount_base: Math.abs(won), scope: '공용', description: String(t.name || t.cat || '').slice(0, 100), method: acct ? acct.name : (t.acct || null), memo: String(t.memo || '').slice(0, 300) || null,
       web: { io: t.io || 'out', cat: t.cat || '', sub: t.sub || '', acct: t.acct || '', tags: t.tags || [], src: t.src || null } };
   }
+
+  /* ---------- 수입·지출 계획 ↔ 앱 정기지출(recurring) ---------- */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function recToItem(r, names) {
+    var w = r.web || {}, base = w.item ? JSON.parse(JSON.stringify(w.item)) : { id: r.client_id || r.id, who: 'c', kind: '고정', sub: '' };
+    base.id = r.client_id || r.id; base.name = r.description || base.name || r.category || '';
+    base.amt = Math.round(Number(r.amount) || 0) / 10000; base.cat = r.category || base.cat || '기타';
+    var st = String(r.starts_on || ''), day = Number(st.slice(8)) || r.day || base.day || null;
+    if (r.cycle === '년') { base.cycle = 'y'; base.mon = Number(st.slice(5, 7)) || base.mon || 1; } else base.cycle = 'm';
+    if (day) base.day = day;
+    if (r.member_id) { base.who = whoOf(r.member_id, names); }
+    base.auto = r.active !== false;
+    return { list: w.list || (r.type === '수입' ? 'incomes' : 'expenses'), item: base, ord: typeof w.ord === 'number' ? w.ord : 9999 };
+  }
+  function itemToRec(x, list, ord, S) {
+    var cat = (S.cats || []).filter(function (c) { return c.n === x.cat; })[0];
+    var acct = (S.accounts || []).filter(function (a) { return a.id === x.acct; })[0];
+    var day = Math.min(31, Math.max(1, Number(x.day) || 1)), yr = x.cycle === 'y';
+    var who = x.who === 'a' || x.who === 'b' ? memberOf(x.who, S.names || {}) : null;
+    var amt = Math.round((Number(x.amt) || 0) * 10000);
+    var auto = x.auto !== false && amt > 0 && !!x.day && (list === 'incomes' || x.kind !== '변동');
+    return { type: list === 'incomes' ? '수입' : (cat && cat.g === 'save' ? '저축' : '지출'), category: String(x.cat || '기타').slice(0, 40), description: String(x.name || x.cat || '').slice(0, 100),
+      amount: amt, day: day, method: acct ? acct.name : (x.dmemo || ''), scope: '공용', member_id: who, active: auto, cycle: yr ? '년' : '월', every: 1,
+      starts_on: '2026-' + pad(yr ? Math.min(12, Math.max(1, Number(x.mon) || 1)) : 1) + '-' + pad(day), web: { list: list, ord: ord, item: x } };
+  }
+  function recSnap(S) { var m = {}; ['incomes', 'expenses'].forEach(function (l) { (S[l] || []).forEach(function (x, i) { m[x.id] = JSON.stringify([l, i, x]); }); }); return m; }
+  function saveRecs(S) {
+    var now = recSnap(S), jobs = [];
+    ['incomes', 'expenses'].forEach(function (l) { (S[l] || []).forEach(function (x, i) {
+      if (!x.id) return;
+      var row = itemToRec(x, l, i, S);
+      if (!ctx.recLast[x.id]) { row.household_id = ctx.hh; row.client_id = String(x.id).slice(0, 60);
+        jobs.push(req('/rest/v1/recurring', { method: 'POST', body: [row], headers: { Prefer: 'return=minimal' } }).catch(function (e) { if (String(e.code) !== '23505') throw e; return req('/rest/v1/recurring?household_id=eq.' + ctx.hh + '&' + byClient(x.id), { method: 'PATCH', body: row, headers: { Prefer: 'return=minimal' } }); })); }
+      else if (ctx.recLast[x.id] !== now[x.id]) jobs.push(req('/rest/v1/recurring?household_id=eq.' + ctx.hh + '&' + byClient(x.id), { method: 'PATCH', body: row, headers: { Prefer: 'return=minimal' } }));
+    }); });
+    Object.keys(ctx.recLast).forEach(function (id) { if (!now[id]) jobs.push(req('/rest/v1/recurring?household_id=eq.' + ctx.hh + '&' + byClient(id), { method: 'DELETE', headers: { Prefer: 'return=minimal' } })); });
+    return Promise.all(jobs).then(function () { ctx.recLast = now; });
+  }
   function snap(list) { var m = {}; (list || []).forEach(function (t) { m[t.id] = JSON.stringify(t); }); return m; }
 
   /* ---------- 서버에 바뀐 게 있는지 (다른 기기·앱에서 저장했는지) ---------- */
   function signature() {
     return Promise.all([
       q('household_plan', 'select=version&household_id=eq.' + ctx.hh),
+      q('recurring', 'select=id,amount,active&household_id=eq.' + ctx.hh + '&order=id&limit=500').then(function (r) { return (r || []).map(function (x) { return x.id.slice(0, 8) + x.amount + (x.active ? 1 : 0); }).join(','); }),
       req('/rest/v1/transactions?select=updated_at&household_id=eq.' + ctx.hh + '&order=updated_at.desc&limit=1', { raw: true, headers: { Prefer: 'count=exact' } })
         .then(function (r) { return r.json().then(function (j) { return (r.headers.get('content-range') || '') + '|' + ((j && j[0] && j[0].updated_at) || ''); }); })
-    ]).then(function (a) { return ((a[0] && a[0][0] && a[0][0].version) || 0) + '|' + a[1]; });
+    ]).then(function (a) { return ((a[0] && a[0][0] && a[0][0].version) || 0) + '|' + a[1] + '|' + a[2]; });
   }
   var busy = false;
   function watch() {
@@ -104,6 +143,7 @@
     return rpc('save_plan', { p_household: ctx.hh, p_data: doc, p_version: ctx.version }).then(function (r) {
       if (!r || !r.ok) { if (r && r.conflict) throw Object.assign(new Error('conflict'), { code: 'conflict' }); throw new Error('저장 실패'); }
       ctx.version = r.version;
+      return saveRecs(S).then(function () {
       var now = snap(tx), jobs = [];
       tx.forEach(function (t) {
         if (!(Number(t.amt) > 0) || !t.date) return;
@@ -113,6 +153,7 @@
       });
       Object.keys(ctx.last).forEach(function (id) { if (!now[id]) jobs.push(req('/rest/v1/transactions?household_id=eq.' + ctx.hh + '&' + byClient(id), { method: 'PATCH', body: { deleted_at: new Date().toISOString() }, headers: { Prefer: 'return=minimal' } })); });
       return Promise.all(jobs).then(function () { ctx.last = now; return signature(); }).then(function (sg) { ctx.sig = sg; busy = false; });
+      });
     }).catch(function (e) { busy = false; throw e; });
   }
 
@@ -130,7 +171,8 @@
         q('households', 'select=name&id=eq.' + ctx.hh),
         q('ledgers', 'select=id&household_id=eq.' + ctx.hh + '&is_default=eq.true'),
         q('household_plan', 'select=data,version&household_id=eq.' + ctx.hh),
-        q('transactions', 'select=id,client_id,member_id,date,type,category,amount,amount_base,description,method,memo,web&household_id=eq.' + ctx.hh + '&deleted_at=is.null&date=gte.' + ymd(since) + '&order=date.desc&limit=5000')
+        q('transactions', 'select=id,client_id,member_id,date,type,category,amount,amount_base,description,method,memo,web&household_id=eq.' + ctx.hh + '&deleted_at=is.null&date=gte.' + ymd(since) + '&order=date.desc&limit=5000'),
+        q('recurring', 'select=*&household_id=eq.' + ctx.hh + '&order=created_at.asc')
       ]).then(function (a) {
         ctx.members = a[0] || []; ctx.hhName = (a[1] && a[1][0] && a[1][0].name) || ''; ctx.ledger = (a[2] && a[2][0] && a[2][0].id) || null;
         var plan = a[3] && a[3][0], base = JSON.parse(document.getElementById('data').textContent);
@@ -142,6 +184,18 @@
         // 앱에서 만든 분류가 웹에 없으면 덧붙여요
         (a[4] || []).forEach(function (r) { var c = (r.web && r.web.cat) || r.category; if (c && !S.cats.some(function (x) { return x.n === c; })) S.cats.push(r.type === '수입' ? { n: c, c: '#74b816', t: 'inc', subs: [] } : { n: c, c: '#adb5bd', g: r.type === '저축' ? 'save' : 'want', subs: [] }); });
         S.tx = (a[4] || []).map(function (r) { return toWeb(r, S.names); });
+        // 수입·지출 계획: 정기지출 표가 기준(앱에서 고쳐도 같이 바뀌어요). 처음 한 번은 계획 문서의 목록을 옮겨요
+        var recs = a[5] || [], fromPlan = recs.some(function (r) { return r.web && r.web.list; });
+        var mapped = recs.map(function (r) { return recToItem(r, S.names); });
+        if (fromPlan || !(S.incomes || []).length && !(S.expenses || []).length) {
+          S.incomes = []; S.expenses = [];
+          mapped.sort(function (x, y) { return x.ord - y.ord; }).forEach(function (m) { (m.list === 'incomes' ? S.incomes : S.expenses).push(m.item); });
+          ctx.recLast = recSnap(S);
+        } else {
+          ctx.recLast = {};
+          mapped.forEach(function (m) { var arr = m.list === 'incomes' ? S.incomes : S.expenses; if (!arr.some(function (x) { return x.id === m.item.id; })) arr.push(m.item); });
+          mapped.forEach(function (m) { ctx.recLast[m.item.id] = 'app'; }); // 앱에서 만든 항목은 첫 저장 때 웹 정보만 덧붙여요
+        }
         S.sample = false;
         ctx.last = snap(S.tx);
         window.TUK.draftKey = 'debtplan-draft-' + ctx.hh;
