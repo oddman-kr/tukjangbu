@@ -656,7 +656,7 @@ var Receipt = (function () {
       '<button class="demolink" id="lDemo">로그인 없이 둘러보기 →</button>' +
       '<div class="sub"><button id="lCode">초대 코드로 들어가기</button><i></i><button id="lOld">예전 방식으로 쓰기</button></div>' +
       '<div class="legal">시작하면 <a href="../terms.html" target="_blank">이용약관</a>과 <a href="../privacy.html" target="_blank">개인정보 처리방침</a>에 동의하게 돼요.</div>' +
-      '<div class="ver">화면 버전 2026.12.06b</div></div>';
+      '<div class="ver">화면 버전 2026.12.06c</div></div>';
     providers().then(function (ext) {
       g.querySelectorAll('[data-p]').forEach(function (b) {
         var p = b.dataset.p;
@@ -1527,7 +1527,7 @@ function toast(msg, actLabel, actFn, ms){
   t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove('on'); }, ms || (actFn ? 5000 : 2400));
 }
 function haptic(){ try { if (window.NativeApp && NativeApp.vibrate) NativeApp.vibrate(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
-var WEB_VER = '2026.12.06b';
+var WEB_VER = '2026.12.06c';
 (function(){ try { var v = window.NativeApp ? Number(NativeApp.version()) : 0; var a = (navigator.userAgent.match(/Android (\d+)/) || [])[1]; if (v && v <= 6 && Number(a) >= 15) document.documentElement.classList.add('old-native'); } catch (e) {} })();
 var errShown = 0;
 function logErr(kind, msg, where){
@@ -1862,16 +1862,16 @@ function bindManage(){
 
 /* ---------- 카드 결제 알림 → 지출 자동 기록 (안드로이드 앱) ---------- */
 function payReady(){ try { return !!(window.NativeApp && NativeApp.payOn && NativeApp.payOn() && NativeApp.payAccess()); } catch (e) { return false; } }
-function payStateText(){ try { if (!NativeApp.payOn()) return '꺼짐 · 켜면 결제할 때마다 알아서 기록돼요'; return NativeApp.payAccess() ? '켜짐 · 결제 알림이 오면 기록할게요' : '알림 접근 허용이 필요해요 (눌러서 허용)'; } catch (e) { return ''; } }
+function payStateText(){ try { if (!NativeApp.payOn()) return '꺼짐 · 켜면 결제할 때마다 알아서 기록돼요'; return NativeApp.payAccess() ? '켜짐 · 결제하면 앱을 안 열어도 바로 기록돼요' : '알림 접근 허용이 필요해요 (눌러서 허용)'; } catch (e) { return ''; } }
 function openPayConsent(){
   var sh = $('#sheet');
   sh.innerHTML = '<h3 style="margin:0">카드 결제 자동 기록을 켤까요?</h3><div class="sm" style="margin-top:10px;line-height:1.7">' +
-    '· 카드사·은행·간편결제 앱과 문자 앱의 <b>결제 알림</b>만 읽어요.<br>· 금액·가맹점·카드 이름만 뽑아서 툭장부 지출로 기록하고, <b>알림 원문은 이 폰에만</b> 잠깐 있다가 지워져요.<br>· 다른 알림(메시지·광고 등)은 저장하지 않아요.<br>· 언제든 여기서 끌 수 있어요.</div>' +
+    '· 카드사·은행·간편결제 앱과 문자 앱의 <b>결제 알림</b>만 읽어요.<br>· 결제 알림이 오면 <b>앱을 열지 않아도 바로</b> 지출로 기록하고 "툭장부에 기록했어요" 알림을 보여 드려요.<br>· 서버로는 금액·가맹점·카드 이름만 보내고, <b>알림 원문은 이 폰에만</b> 잠깐 있다가 지워져요.<br>· 다른 알림(메시지·광고 등)은 저장하지 않아요.<br>· 언제든 여기서 끌 수 있어요.</div>' +
     '<div class="tip" style="margin-top:10px">다음 화면에서 <b>툭장부 카드 결제 기록</b>을 찾아 켜 주세요. 켜고 돌아오면 바로 시작돼요.</div>' +
     '<button class="btn pri block" id="payGo" style="margin-top:12px">동의하고 알림 접근 허용하러 가기</button><button class="linkbtn" id="payNo" style="display:block;margin:10px auto 0">다음에</button>';
   $('#sheetBg').classList.add('on');
   $('#payNo').onclick = closeSheet;
-  $('#payGo').onclick = function(){ NativeApp.setPayOn(true); closeSheet(); NativeApp.openPayAccess(); };
+  $('#payGo').onclick = function(){ NativeApp.setPayOn(true); payKey(); closeSheet(); NativeApp.openPayAccess(); };
 }
 var PAY_CARDS = [['KB국민', 'KB국민카드'], ['국민카드', 'KB국민카드'], ['신한', '신한카드'], ['현대', '현대카드'], ['삼성', '삼성카드'], ['롯데', '롯데카드'], ['하나', '하나카드'], ['우리', '우리카드'], ['NH', 'NH농협카드'], ['농협', 'NH농협카드'], ['BC', 'BC카드'], ['비씨', 'BC카드'], ['IBK', 'IBK기업은행'], ['카카오뱅크', '카카오뱅크'], ['카카오페이', '카카오페이'], ['토스', '토스'], ['네이버페이', '네이버페이'], ['삼성페이', '삼성페이'], ['씨티', '씨티카드']];
 function parsePay(n){
@@ -1897,10 +1897,13 @@ var PAY_KW = [[/치킨|피자|버거|맥도날드|롯데리아|배달|요기요|
   [/GS25|CU|세븐일레븐|이마트24|편의점|미니스톱/, /간식|편의|생활|장보기/], [/이마트|홈플러스|롯데마트|코스트코|마트|쿠팡|컬리|농협하나로/, /장보기|생활|식비/], [/주유|에너지|칼텍스|S-OIL|오일|택시|카카오T|지하철|버스|코레일|티머니/, /교통|차량/],
   [/병원|의원|약국|치과|한의원/, /의료|건강/], [/넷플릭스|유튜브|애플|구글|멜론|스포티파이|디즈니/, /구독/]];
 function payCat(name){ var cs = cats().filter(function(c){ return c.type === '지출'; }); for (var i = 0; i < PAY_KW.length; i++) { if (!PAY_KW[i][0].test(name)) continue; var c = cs.filter(function(x){ return PAY_KW[i][1].test(x.name); })[0]; if (c) return c.name; } return ''; }
+function payKey(){ try { if (NativeApp.setPayKey && NativeApp.payOn() && !NativeApp.payHasKey() && window.BACKEND && BACKEND.rpc) BACKEND.rpc('register_pay_device', {}).then(function(k){ if (typeof k === 'string' && k.length === 48) NativeApp.setPayKey(k); }).catch(function(){}); } catch (e) {} }
 window.__payCheck = function(){
   try {
     if (!S.data || !window.NativeApp || !NativeApp.payPending || !NativeApp.payOn() || !window.BACKEND || (BACKEND.demo && BACKEND.demo())) return;
+    payKey();
     var q = JSON.parse(NativeApp.payPending() || '[]'); if (!q.length) return;
+    var direct = NativeApp.payHasKey && NativeApp.payHasKey(); q = q.filter(function(n){ return !direct || Date.now() - (n.at || 0) > 45000; }); if (!q.length) return; // 폰이 바로 보내는 중인 건 기다려요
     var items = [], ids = [];
     q.forEach(function(n){
       ids.push(n.id);
@@ -3266,7 +3269,7 @@ function bindSettings(){
   document.querySelectorAll('[data-alert]').forEach(function(b){ b.onchange = function(){ setAlert(b.dataset.alert, b.checked); toast(b.checked ? '알림을 켰어요' : '이 알림은 더 보내지 않을게요'); }; });
   var tn = $('#tNotify'); if (tn) tn.onchange = function(){ setNotifyOn(tn.checked); toast(tn.checked ? '앱이 꺼져 있어도 알려 드릴게요' : '휴대폰 알림을 껐어요'); };
   var tp = $('#tPay'); if (tp) tp.onchange = function(){
-    if (!tp.checked) { NativeApp.setPayOn(false); $('#payState').textContent = payStateText(); return toast('카드 결제 자동 기록을 껐어요'); }
+    if (!tp.checked) { NativeApp.setPayOn(false); if (NativeApp.setPayKey) NativeApp.setPayKey(''); if (BACKEND.rpc) BACKEND.rpc('revoke_pay_devices', {}).catch(function(){}); $('#payState').textContent = payStateText(); return toast('카드 결제 자동 기록을 껐어요'); }
     tp.checked = false; openPayConsent();
   };
   var tl = $('#tLock'); if (tl) tl.onchange = function(){

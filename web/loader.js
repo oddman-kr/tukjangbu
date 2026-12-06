@@ -72,7 +72,7 @@
     var acct = (S.accounts || []).filter(function (a) { return a.id === t.acct; })[0];
     var won = Math.round((Number(t.amt) || 0) * 10000);
     return { member_id: memberOf(t.who, S.names || {}), date: t.date, type: t.io === 'in' ? '수입' : (cat && cat.g === 'save' ? '저축' : '지출'), category: String(t.cat || '기타').slice(0, 40),
-      amount: Math.abs(won), amount_base: Math.abs(won), scope: '공용', description: String(t.name || t.cat || '').slice(0, 100), method: acct ? acct.name : (t.acct || null), memo: String(t.memo || '').slice(0, 300) || null,
+      amount: Math.abs(won), amount_base: Math.abs(won), scope: '공용', description: String(t.name || t.cat || '').slice(0, 100), method: acct ? acct.name : String(t.acct || ''), memo: String(t.memo || '').slice(0, 300),
       web: { io: t.io || 'out', cat: t.cat || '', sub: t.sub || '', acct: t.acct || '', tags: t.tags || [], src: t.src || null } };
   }
 
@@ -147,7 +147,7 @@
       var now = snap(tx), jobs = [];
       tx.forEach(function (t) {
         if (!(Number(t.amt) > 0) || !t.date) return;
-        if (!ctx.last[t.id]) { var row = toRow(t, S); row.household_id = ctx.hh; row.client_id = String(t.id); row.ledger_id = ctx.ledger; row.source = 'manual';
+        if (!ctx.last[t.id]) { var row = toRow(t, S); row.id = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function () { return (Math.random() * 16 | 0).toString(16); })); row.household_id = ctx.hh; row.client_id = String(t.id); row.ledger_id = ctx.ledger; row.source = 'manual';
           jobs.push(req('/rest/v1/transactions', { method: 'POST', body: [row], headers: { Prefer: 'return=minimal' } }).catch(function (e) { if (String(e.code) !== '23505') throw e; })); }
         else if (ctx.last[t.id] !== now[t.id]) jobs.push(req('/rest/v1/transactions?household_id=eq.' + ctx.hh + '&' + byClient(t.id), { method: 'PATCH', body: toRow(t, S), headers: { Prefer: 'return=minimal' } }));
       });
@@ -196,6 +196,7 @@
           mapped.forEach(function (m) { var arr = m.list === 'incomes' ? S.incomes : S.expenses; if (!arr.some(function (x) { return x.id === m.item.id; })) arr.push(m.item); });
           mapped.forEach(function (m) { ctx.recLast[m.item.id] = 'app'; }); // 앱에서 만든 항목은 첫 저장 때 웹 정보만 덧붙여요
         }
+        if (!fromPlan && ((S.incomes || []).length || (S.expenses || []).length)) setTimeout(function () { saveRecs(S).catch(function () {}); }, 1500); // 계획을 정기지출로 바로 옮겨요
         S.sample = false;
         ctx.last = snap(S.tx);
         window.TUK.draftKey = 'debtplan-draft-' + ctx.hh;

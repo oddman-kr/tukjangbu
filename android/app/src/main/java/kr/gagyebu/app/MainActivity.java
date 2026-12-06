@@ -384,6 +384,8 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception ignored) { } });
         }
         @JavascriptInterface public void setPayOn(boolean on) { getSharedPreferences(PayListener.PREF, MODE_PRIVATE).edit().putBoolean(PayListener.KEY_ON, on).apply(); }
+        @JavascriptInterface public void setPayKey(String k) { getSharedPreferences(PayListener.PREF, MODE_PRIVATE).edit().putString(PayListener.KEY_DEV, k == null ? "" : k).apply(); }
+        @JavascriptInterface public boolean payHasKey() { return getSharedPreferences(PayListener.PREF, MODE_PRIVATE).getString(PayListener.KEY_DEV, "").length() == 48; }
         @JavascriptInterface public boolean payOn() { return getSharedPreferences(PayListener.PREF, MODE_PRIVATE).getBoolean(PayListener.KEY_ON, false); }
 
         @JavascriptInterface public long version() { return versionCode; }
