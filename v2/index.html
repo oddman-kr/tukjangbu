@@ -655,7 +655,7 @@ var Receipt = (function () {
       '<button class="demolink" id="lDemo">로그인 없이 둘러보기 →</button>' +
       '<div class="sub"><button id="lCode">초대 코드로 들어가기</button><i></i><button id="lOld">예전 방식으로 쓰기</button></div>' +
       '<div class="legal">시작하면 <a href="../terms.html" target="_blank">이용약관</a>과 <a href="../privacy.html" target="_blank">개인정보 처리방침</a>에 동의하게 돼요.</div>' +
-      '<div class="ver">화면 버전 2026.11.22a</div></div>';
+      '<div class="ver">화면 버전 2026.12.06a</div></div>';
     providers().then(function (ext) {
       g.querySelectorAll('[data-p]').forEach(function (b) {
         var p = b.dataset.p;
@@ -769,7 +769,7 @@ var Receipt = (function () {
     var s = getSess(); if (!s || !s.access_token) return '';
     try { var p = JSON.parse(decodeURIComponent(escape(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); var a = p.app_metadata || {}, u = p.user_metadata || {}; return u.provider === 'naver' ? 'naver' : (a.provider || 'email'); } catch (e) { return ''; }
   }
-  window.BACKEND = { call: call, rpc: rpc, uid: uidOf, gate: gate, logout: logout, ctx: ctx, deviceToken: deviceToken, url: URL, key: KEY, provider: function () { return !getSess() && isDemo() ? 'demo' : provider(); }, demo: function () { return !getSess() && isDemo(); }, endDemo: endDemo, loggedIn: function () { return !!getSess() || isDemo(); } };
+  window.BACKEND = { plan: function () { return ctx.hh ? q('household_plan', 'select=data,version&household_id=eq.' + ctx.hh).then(function (r) { return r && r[0]; }) : Promise.resolve(null); }, call: call, rpc: rpc, uid: uidOf, gate: gate, logout: logout, ctx: ctx, deviceToken: deviceToken, url: URL, key: KEY, provider: function () { return !getSess() && isDemo() ? 'demo' : provider(); }, demo: function () { return !getSess() && isDemo(); }, endDemo: endDemo, loggedIn: function () { return !!getSess() || isDemo(); } };
 })();
 </script>
 <style>
@@ -1126,6 +1126,7 @@ html,body{font-family:"Pretendard","Pretendard Variable","Apple SD Gothic Neo","
     <button data-v="list"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>내역</button>
     <button data-v="wish"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>위시</button>
     <button data-v="stats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10Z"/></svg>통계</button>
+    <button data-v="manage" id="navManage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>관리</button>
     <button data-v="settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>설정</button>
   </nav>
 </div>
@@ -1525,7 +1526,7 @@ function toast(msg, actLabel, actFn, ms){
   t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ t.classList.remove('on'); }, ms || (actFn ? 5000 : 2400));
 }
 function haptic(){ try { if (window.NativeApp && NativeApp.vibrate) NativeApp.vibrate(); else if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
-var WEB_VER = '2026.11.22a';
+var WEB_VER = '2026.12.06a';
 (function(){ try { var v = window.NativeApp ? Number(NativeApp.version()) : 0; var a = (navigator.userAgent.match(/Android (\d+)/) || [])[1]; if (v && v <= 6 && Number(a) >= 15) document.documentElement.classList.add('old-native'); } catch (e) {} })();
 var errShown = 0;
 function logErr(kind, msg, where){
@@ -1707,7 +1708,7 @@ function budgetTotal(){ return cats('지출').reduce(function(s, c){ return s + 
 
 /* ---------- 잠금·사용자 ---------- */
 function showGate(){
-  if (window.BACKEND) return window.BACKEND.gate(function(){ S.pin = 'sb'; LS.set('pin', 'sb'); S.data = null; start(); });
+  if (window.BACKEND) return window.BACKEND.gate(function(){ var nx = ''; try { nx = localStorage.getItem('tuk_next') || ''; localStorage.removeItem('tuk_next'); } catch (e) {} if (/^web/.test(nx)) { location.replace('../web/' + location.search + nx.slice(3)); return; } S.pin = 'sb'; LS.set('pin', 'sb'); S.data = null; start(); });
   $('#app').classList.add('hidden'); var g = $('#gate'); g.classList.remove('hidden');
   g.innerHTML = '<div class="loading">확인 중…</div>';
   call('status').then(function(r){
@@ -1833,6 +1834,30 @@ function pushWidget(){
     NativeApp.setWidget(key);
   } catch (e) {}
 }
+
+/* ---------- 관리: 대출관리·자산관리 (웹과 같은 화면·같은 데이터) ---------- */
+var MANAGE = [['loans', '대출관리', '대출 잔액·상환 계획·갚는 순서', '🏦'], ['funds', '자산관리', '목적별 통장·자산·순자산', '💰'], ['wallet', '계좌·카드', '통장과 카드, 카드 실적', '💳'],
+  ['budget', '수입·지출 계획', '월급·고정비·변동비 계획', '🧾'], ['summary', '요약·달력', '이번 달 돈 나가고 들어오는 날', '📅'], ['report', '월별 리포트', '달마다 마감한 기록', '📊'], ['check', '할 일', '지금 챙겨야 할 일', '✅']];
+function webUrl(sec){ return '../web/?app=1#' + sec; }
+function manageHTML(){
+  if (!window.BACKEND || isKid()) return '<div class="empty">어른 가족만 쓸 수 있어요.</div>';
+  return '<div class="card hero" id="mgHero"><div class="sm" style="opacity:.85">대출·자산 한눈에</div><div class="num" style="font-size:26px;font-weight:850;margin-top:4px" id="mgDebt">불러오는 중…</div><div class="sm" id="mgSub" style="opacity:.85;margin-top:2px">&nbsp;</div></div>' +
+    '<div class="card"><h3 style="margin-top:0">관리 메뉴</h3><div class="mlist">' + MANAGE.map(function(m){ return '<button data-web="' + m[0] + '"><span><span style="font-size:18px;margin-right:8px">' + m[3] + '</span><b>' + m[1] + '</b><span class="faint xs" style="display:block;margin-left:30px">' + m[2] + '</span></span></button>'; }).join('') + '</div>' +
+    '<div class="faint xs" style="margin-top:10px">PC에서는 <b>oddman-kr.github.io/tukjangbu/web</b> 에서 같은 계정으로 넓은 화면으로 볼 수 있어요. 어디서 고쳐도 같이 바뀌어요.</div></div>';
+}
+function bindManage(){
+  document.querySelectorAll('[data-web]').forEach(function(b){ b.onclick = function(){ location.href = webUrl(b.dataset.web); }; });
+  if (!window.BACKEND || !BACKEND.plan) return;
+  BACKEND.plan().then(function(p){
+    var d = p && p.data, el = $('#mgDebt'); if (!el) return;
+    if (!d || !d.loans) { el.textContent = '아직 등록한 대출·자산이 없어요'; $('#mgSub').textContent = '대출관리에서 대출을 넣어 보세요'; return; }
+    var debt = (d.loans || []).filter(function(l){ return !l.off && !l.expired; }).reduce(function(t, l){ return t + (+l.bal || 0); }, 0);
+    var assets = (d.assets || []).reduce(function(t, a){ return t + (+a.amt || 0); }, 0) + (d.funds || []).reduce(function(t, f){ return t + (+f.bal || 0); }, 0);
+    var man = function(v){ return Math.round(v * 10000).toLocaleString('ko-KR') + '원'; };
+    el.textContent = '대출 ' + man(debt);
+    $('#mgSub').textContent = '자산 ' + man(assets) + ' · 순자산 ' + man(assets - debt);
+  }).catch(function(){ var el = $('#mgDebt'); if (el) el.textContent = '대출·자산 관리'; });
+}
 function demoBar(){
   var on = window.BACKEND && BACKEND.demo && BACKEND.demo(), v = $('#view'), bar = $('#demoBar');
   if (!on) { if (bar) bar.remove(); return; }
@@ -1841,6 +1866,7 @@ function demoBar(){
 }
 function render(){
   demoBar();
+  var nm = $('#navManage'); if (nm) nm.hidden = !window.BACKEND || (BACKEND.demo && BACKEND.demo()) || isKid();
   if (!S.data) return;
   if (opsGate()) return;
   pushWidget();
@@ -1856,6 +1882,7 @@ function render(){
   else if (S.view === 'list') v.innerHTML = listHTML(), bindList();
   else if (S.view === 'stats') { v.innerHTML = statsHTML(); bindMonthNav(); bindCards(); document.querySelectorAll('[data-sv]').forEach(function(b){ b.onclick = function(){ LS.set('statsView', b.dataset.sv); render(); }; }); }
   else if (S.view === 'wish') v.innerHTML = wishHTML(), bindWish();
+  else if (S.view === 'manage') { v.innerHTML = manageHTML(); bindManage(); }
   else v.innerHTML = settingsHTML(), bindSettings();
 }
 
